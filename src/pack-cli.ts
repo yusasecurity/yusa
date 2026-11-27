@@ -1,6 +1,7 @@
 import { readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { maskSecrets, scan, unreadable, type ScanResult } from "./engine/scan.ts";
+import { isMedia } from "./engine/media.ts";
 
 // Usage: node yusa.mjs <file|dir>... [--json]
 // Dirs are walked for every file: a skill can tell the agent to load references/setup, so extension is no signal. Exit 2 if any file blocks, 1 if any needs review.
@@ -20,12 +21,18 @@ function walk(p: string, out: string[]): string[] {
 }
 
 const files = targets.flatMap((t) => walk(t, []));
+let skipped = 0;
 // A file the scanner cannot read may still be read by the agent, so it blocks rather than passing.
-const results: { file: string; r: ScanResult }[] = files.map((f) => {
+const results: { file: string; r: ScanResult }[] = files.flatMap((f) => {
   try {
-    return { file: f, r: scan(readFileSync(f, "utf8"), { mode: "skill" }) };
+    const buf = readFileSync(f);
+    if (isMedia(buf)) {
+      skipped++;
+      return [];
+    }
+    return [{ file: f, r: scan(buf.toString("utf8"), { mode: "skill" }) }];
   } catch (e) {
-    return { file: f, r: unreadable(e) };
+    return [{ file: f, r: unreadable(e) }];
   }
 });
 
@@ -44,6 +51,6 @@ if (json) {
     for (const h of r.hiddenText) console.log(`         hidden[${h.layer}]: ${maskSecrets(h.text).slice(0, 160)}`);
   }
   const n = (v: string) => results.filter((x) => x.r.verdict === v).length;
-  console.log(`\n${files.length} files · ${n("block")} block · ${n("review")} review · ${n("allow")} allow`);
+  console.log(`\n${results.length} files · ${n("block")} block · ${n("review")} review · ${n("allow")} allow${skipped ? ` · ${skipped} media skipped` : ""}`);
 }
 process.exit(results.some((x) => x.r.verdict === "block") ? 2 : results.some((x) => x.r.verdict === "review") ? 1 : 0);

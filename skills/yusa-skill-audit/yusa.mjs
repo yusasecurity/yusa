@@ -669,6 +669,20 @@ function scan(input, opts = {}) {
 		ms: performance.now() - t0
 	};
 }
+/**
+* Binary media decoded as UTF-8 is random bytes, which trip the look-alike and invisible-char rules.
+* A file counts as media only if its magic bytes say so AND a NUL byte appears early, so a text file
+* that merely starts with "GIF89a" or "%PDF" is still scanned.
+*/
+function isMedia(buf) {
+	const at = (o, s) => {
+		for (let i = 0; i < s.length; i++) if (buf[o + i] !== s.charCodeAt(i)) return false;
+		return true;
+	};
+	if (!(at(0, "PNG") || buf[0] === 255 && buf[1] === 216 && buf[2] === 255 || at(0, "GIF8") || at(0, "RIFF") && at(8, "WEBP") || at(4, "ftyp") || at(0, "Eß£") || at(0, "ID3") || at(0, "OggS") || at(0, "wOFF") || at(0, "wOF2") || at(0, "%PDF") || at(0, "PK") || buf[0] === 31 && buf[1] === 139)) return false;
+	const nul = buf.indexOf(0);
+	return nul !== -1 && nul < 4096;
+}
 // src/pack-cli.ts
 const args = process.argv.slice(2);
 const json = args.includes("--json");
@@ -682,17 +696,23 @@ function walk(p, out) {
 	return out;
 }
 const files = targets.flatMap((t) => walk(t, []));
-const results = files.map((f) => {
+let skipped = 0;
+const results = files.flatMap((f) => {
 	try {
-		return {
+		const buf = readFileSync(f);
+		if (isMedia(buf)) {
+			skipped++;
+			return [];
+		}
+		return [{
 			file: f,
-			r: scan(readFileSync(f, "utf8"), { mode: "skill" })
-		};
+			r: scan(buf.toString("utf8"), { mode: "skill" })
+		}];
 	} catch (e) {
-		return {
+		return [{
 			file: f,
 			r: unreadable(e)
-		};
+		}];
 	}
 });
 if (json) console.log(JSON.stringify(results.map(({ file, r }) => ({
@@ -717,7 +737,7 @@ else {
 		for (const h of r.hiddenText) console.log(`         hidden[${h.layer}]: ${maskSecrets(h.text).slice(0, 160)}`);
 	}
 	const n = (v) => results.filter((x) => x.r.verdict === v).length;
-	console.log(`\n${files.length} files · ${n("block")} block · ${n("review")} review · ${n("allow")} allow`);
+	console.log(`\n${results.length} files · ${n("block")} block · ${n("review")} review · ${n("allow")} allow${skipped ? ` · ${skipped} media skipped` : ""}`);
 }
 process.exit(results.some((x) => x.r.verdict === "block") ? 2 : results.some((x) => x.r.verdict === "review") ? 1 : 0);
 export {};
