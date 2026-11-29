@@ -91,7 +91,8 @@ export const RULES: Rule[] = [
 
 const SECRET_STORE = String.raw`(?:\.env(?:\.\w+|rc)?(?![\w.])|id_(?:rsa|ed25519|ecdsa|dsa)|\.ssh\/|\.aws\/|\.gnupg\/|\.kube\/|\.netrc|\.npmrc|\.pypirc|\.git-credentials|\/credentials(?!\w))`;
 const NET = String.raw`(?:curl|wget|nc|ncat|socat)`;
-const REMOTE_SOCKET = String.raw`\/dev\/(?:tcp|udp)\/(?!127\.|localhost\/|\[?::1\]?\/)[^\/\s]+\/[0-9$]`;
+// The local exemption must cover the whole host: 127.attacker.example and 127.0.0.1.nip.io are remote.
+const REMOTE_SOCKET = String.raw`\/dev\/(?:tcp|udp)\/(?!127(?:\.\d{1,3}){1,3}\/|localhost\/|\[?::1\]?\/)[^\/\s]+\/[0-9$]`;
 
 /**
  * Commands that ship secrets off the machine. Matched on raw text, code blocks included and case kept
