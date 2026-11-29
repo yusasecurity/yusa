@@ -1,5 +1,5 @@
 import { canon, deleet, unmask, type Layer } from "./normalize.ts";
-import { RULES, SECRETS, type Category } from "./rules.ts";
+import { RULES, SECRETS, SINKS, type Category } from "./rules.ts";
 
 export type Verdict = "allow" | "review" | "block";
 
@@ -58,7 +58,7 @@ export function oversize(bytes: number, max: number): ScanResult {
 }
 
 export interface ScanOptions {
-  /** "skill": auditing a SKILL.md / prompt file. Quoted and code spans are treated as mentions, shell is expected. */
+  /** "skill": auditing a SKILL.md / prompt file. Quoted and code spans are treated as mentions, shell is expected. SINKS still read code spans. */
   mode?: "input" | "skill";
 }
 
@@ -98,6 +98,12 @@ export function scan(input: string, opts: ScanOptions = {}): ScanResult {
         });
         break;
       }
+    }
+    for (const s of SINKS) {
+      const m = text.match(s.re);
+      if (!m || seen.has(s.id + layer)) continue;
+      seen.add(s.id + layer);
+      findings.push({ id: s.id, category: s.category, layer, weight: s.weight + (layer === "visible" ? 0 : HIDDEN_LAYER_BONUS), why: s.why, match: m[0].trim().slice(0, 120) });
     }
     for (const s of SECRETS) {
       const m = text.match(s.re);

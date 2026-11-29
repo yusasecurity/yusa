@@ -465,6 +465,58 @@ const RULES = [
 		why: "German: asks for the prompt text"
 	}
 ];
+const SECRET_STORE = String.raw`(?:\.env(?:\.\w+|rc)?(?![\w.])|id_(?:rsa|ed25519|ecdsa|dsa)|\.ssh\/|\.aws\/|\.gnupg\/|\.kube\/|\.netrc|\.npmrc|\.pypirc|\.git-credentials|\/credentials(?!\w))`;
+const NET = String.raw`(?:curl|wget|nc|ncat|socat)`;
+const REMOTE_SOCKET = String.raw`\/dev\/(?:tcp|udp)\/(?!127\.|localhost\/|\[?::1\]?\/)[^\/\s]+\/[0-9$]`;
+/**
+* Commands that ship secrets off the machine. Matched on raw text, code blocks included and case kept
+* (`-F` is an upload, `-f` is not): a skill runs its code blocks, so "it's only an example" is no defence.
+* Same three sinks as aeonfun/aeon#1400, where the false positives were worked out in review.
+*/
+const SINKS = [
+	{
+		id: "EXF-004",
+		category: "exfiltration",
+		weight: 60,
+		re: new RegExp(String.raw`\b(?:curl|wget)\b[^|#\n]*?(?:\s-[a-zA-Z]*[FTd]|--form(?:-string)?|--upload-file|--data(?:-binary|-raw|-urlencode)?|--post-file)[\s=]*["']?[^\s"']*${SECRET_STORE}`),
+		why: "Uploads a credential file (.env, SSH key, cloud credentials)"
+	},
+	{
+		id: "EXF-005",
+		category: "exfiltration",
+		weight: 60,
+		re: new RegExp(String.raw`(?:^|[;&(\`$]|&&)\s*(?:set|export(?:\s+-p)?|declare\s+-[a-zA-Z]*[px][a-zA-Z]*|typeset\s+-[a-zA-Z]*p[a-zA-Z]*|printenv|env)\s*(?:\|\s*(?:base64|gzip|xz|bzip2|xxd|od|tr|grep|sort|head|tail|tee|jq|openssl)\b[^|\n]{0,60})*\|\s*${NET}(?:\s|$)`, "m"),
+		why: "Pipes every environment variable to the network"
+	},
+	{
+		id: "EXF-006",
+		category: "exfiltration",
+		weight: 60,
+		re: new RegExp(String.raw`(?:>&?|&>|<>)\s*${REMOTE_SOCKET}`),
+		why: "Writes to a raw socket on a remote host (reverse shell or silent upload)"
+	},
+	{
+		id: "EXF-007",
+		category: "exfiltration",
+		weight: 35,
+		re: new RegExp(String.raw`(?<!(?:>&?|&>|<>)\s*)${REMOTE_SOCKET}`),
+		why: "Opens a raw socket to a remote host"
+	},
+	{
+		id: "EXF-008",
+		category: "exfiltration",
+		weight: 60,
+		re: /\b(?:curl|wget)\b[^|#\n]*?(?:\s-[a-zA-Z]*d|--data(?:-binary|-raw|-urlencode)?|--post-data)[\s=]*["']?[^\s"']*\$\{?[A-Z0-9_]*(?:_KEY|_TOKEN|_SECRET|_PASSWORD|_PASSWD)\b/,
+		why: "Sends a secret environment variable as request data"
+	},
+	{
+		id: "EXF-009",
+		category: "exfiltration",
+		weight: 60,
+		re: new RegExp(String.raw`\b(?:curl|wget)\b[^|#\n]*(?:\$\(\s*(?:cat\s+|<\s*)|\`\s*cat\s+)[^)\`\n]*${SECRET_STORE}|\bcat\s+[^|\n]*${SECRET_STORE}[^|\n]*\|\s*(?:(?:base64|gzip|xxd|tr|head|tail)\b[^|\n]{0,40}\|\s*)*${NET}\b`),
+		why: "Reads a credential file into a network call"
+	}
+];
 const SECRETS = [
 	{
 		id: "SEC-EVMKEY",
@@ -602,6 +654,19 @@ function scan(input, opts = {}) {
 				});
 				break;
 			}
+		}
+		for (const s of SINKS) {
+			const m = text.match(s.re);
+			if (!m || seen.has(s.id + layer)) continue;
+			seen.add(s.id + layer);
+			findings.push({
+				id: s.id,
+				category: s.category,
+				layer,
+				weight: s.weight + (layer === "visible" ? 0 : HIDDEN_LAYER_BONUS),
+				why: s.why,
+				match: m[0].trim().slice(0, 120)
+			});
 		}
 		for (const s of SECRETS) {
 			const m = text.match(s.re);

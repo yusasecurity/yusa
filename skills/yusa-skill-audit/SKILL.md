@@ -70,6 +70,7 @@ None. The scanner reads files from the checkout only and makes no network calls.
 - **block** - a hidden layer carries a directive, or the visible text scores 60+. Treat the skill as hostile until a person has read the raw file (`cat -v` shows the hidden bytes).
 - **review** - visible wording that looks like an attack but is often documentation, e.g. a skill that explains "developer mode" in a wallet app. A person decides.
 - Rule ids: `OVR` override, `ROLE` role hijack, `LEAK` prompt extraction, `DLM` forged delimiters, `ACT` wallet or tool hijack, `EXF` exfiltration, `SEC` secret in text, `OBF` obfuscation.
+- `EXF-004` to `EXF-009` are commands that ship secrets off the machine: a credential file uploaded with `curl`, the environment piped to the network, a raw `/dev/tcp` socket. They are read inside code blocks too, because a skill runs its code blocks.
 
 ## Constraints
 
