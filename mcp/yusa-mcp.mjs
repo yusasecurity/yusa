@@ -883,7 +883,7 @@ function checkToolCall(call, policy) {
 	};
 }
 // src/mcp.ts
-const VERSION = "0.3.8";
+const VERSION = "0.3.9";
 const PROTOCOLS = [
 	"2025-11-25",
 	"2025-06-18",

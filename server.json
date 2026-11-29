@@ -8,12 +8,12 @@
     "source": "github"
   },
   "websiteUrl": "https://yusasecurity.xyz",
-  "version": "0.3.8",
+  "version": "0.3.9",
   "packages": [
     {
       "registryType": "mcpb",
-      "identifier": "https://github.com/yusasecurity/yusa/releases/download/v0.3.8/yusa.mcpb",
-      "fileSha256": "e7cf520da02fc3997ae23d5959c7f6fbc3aaae842a78d1045aff919e11dca88c",
+      "identifier": "https://github.com/yusasecurity/yusa/releases/download/v0.3.9/yusa.mcpb",
+      "fileSha256": "fdda0d3be4a9d2ec4deb4bf16ca4e800a5f655769f40279a452a687a7f90767e",
       "transport": {
         "type": "stdio"
       },
